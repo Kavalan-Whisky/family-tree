@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>族譜 · 家族樹編輯器</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,"Noto Sans TC",sans-serif;background:#171310;color:#f2ead9}
+header{padding:20px 16px 6px;text-align:center}h1{margin:0;font-size:1.65rem;letter-spacing:.12em}
+.sub{color:#c4b294;font-size:.9rem;margin-top:6px;line-height:1.6}
+main{max-width:1020px;margin:0 auto;padding:12px 14px 30px}
+.panel{background:#241c14;border:1px solid #5c4a2c;border-radius:16px;padding:16px;margin-bottom:16px}
+.panel h2{margin:0 0 12px;font-size:1.15rem}
+.treewrap{overflow-x:auto;background:#1d1710;border-radius:12px}
+button{background:#332619;color:#f2ead9;border:1px solid #8a6d3b;border-radius:999px;padding:7px 16px;font-size:.95rem;cursor:pointer}
+button.primary{background:#c9973f;color:#1c1408;font-weight:700}
+button.danger{border-color:#a04a4a;color:#f0b8b8}
+form .row{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+label{display:block;font-size:.88rem;color:#c4b294;margin-bottom:8px}
+input,select,textarea{width:100%;margin-top:4px;background:#171310;color:#f2ead9;border:1px solid #5c4a2c;border-radius:9px;padding:9px;font-size:1rem}
+textarea{min-height:90px;font-size:.82rem}
+.btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+table{width:100%;border-collapse:collapse;font-size:.93rem}
+th,td{padding:7px 6px;border-bottom:1px solid #453520;text-align:left;vertical-align:top}
+th{color:#e8b95a}
+.msg{min-height:1.5em;color:#ffd75e}
+.kin-result{font-size:1.3rem;text-align:center;padding:10px}
+.kin-result b{color:#ffd75e;font-size:1.6rem}
+footer{max-width:1020px;margin:0 auto;padding:16px;color:#a68f63;font-size:.82rem;line-height:1.7;border-top:1px solid #5c4a2c}
+.node{cursor:pointer}.node text{fill:#f2ead9;font-size:14px;text-anchor:middle}
+.node .sub2{font-size:11px;fill:#c4b294}
+</style>
+</head>
+<body>
+<header>
+<h1>🌳 族譜</h1>
+<div class="sub">家族樹編輯器 · 世代輩分 · 稱謂計算（近似邏輯）· 資料只存在你的瀏覽器</div>
+</header>
+<main>
+<section class="panel">
+<h2>🌲 家族樹 <small id="treeInfo" style="color:#c4b294"></small></h2>
+<div class="treewrap" id="treeWrap"></div>
+<p style="color:#c4b294;font-size:.88rem">藍框＝男性、粉框＝女性；實線＝親子、虛線＝配偶。點按節點可載入編輯表單。</p>
+</section>
+
+<section class="panel">
+<h2>🧮 稱謂計算</h2>
+<div class="row" style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+<label>我是<select id="kinA"></select></label>
+<label>對方是<select id="kinB"></select></label>
+</div>
+<div class="kin-result" id="kinResult"></div>
+<p style="color:#c4b294;font-size:.88rem">稱謂依血緣距離與年齡近似推算，各地習俗可能不同，僅供參考。</p>
+</section>
+
+<section class="panel">
+<h2 id="formTitle">➕ 新增成員</h2>
+<form id="memberForm">
+<div class="row">
+<label>姓名＊<input id="fName" required maxlength="30" placeholder="例：陳大明"></label>
+<label>性別<select id="fGender"><option value="M">男</option><option value="F">女</option></select></label>
+<label>出生年<input id="fBirth" type="number" min="1000" max="2100" placeholder="1948"></label>
+<label>逝世年（留空＝健在）<input id="fDeath" type="number" min="1000" max="2100"></label>
+<label>配偶<select id="fSpouse"></select></label>
+<label>父親<select id="fFather"></select></label>
+<label>母親<select id="fMother"></select></label>
+</div>
+<div class="btns">
+<button type="submit" class="primary" id="saveBtn">儲存成員</button>
+<button type="button" id="cancelEdit" style="display:none">取消編輯</button>
+</div>
+<p class="msg" id="formMsg"></p>
+</form>
+</section>
+
+<section class="panel">
+<h2>👨‍👩‍👧‍👦 成員名冊</h2>
+<div style="overflow-x:auto"><table><thead><tr><th>姓名</th><th>世代</th><th>生卒</th><th>配偶</th><th>父母</th><th>操作</th></tr></thead>
+<tbody id="memberRows"></tbody></table></div>
+</section>
+
+<section class="panel">
+<h2>💾 資料管理</h2>
+<div class="btns">
+<button id="btnSample">載入範例家族</button>
+<button id="btnClear" class="danger">清空全部</button>
+<button id="btnExport">匯出 JSON</button>
+<button id="btnImport">匯入 JSON</button>
+</div>
+<label style="margin-top:12px">JSON（匯出結果會出現在此；貼上 JSON 後按「匯入」）
+<textarea id="jsonBox" placeholder='[{"id":"a","name":"陳大明","gender":"M",...}]'></textarea></label>
+<p class="msg" id="dataMsg"></p>
+<p style="color:#c4b294;font-size:.88rem">所有變更自動存入瀏覽器 localStorage，不會上傳到任何伺服器。</p>
+</section>
+</main>
+<footer>
+<b>免責聲明</b>：本站為非營利教育／資訊用途。稱謂計算為簡化近似邏輯（依血緣距離、性別與出生年推估），各地家族習俗、方言稱謂可能不同，結果僅供參考。範例家族為虛構人物。資料僅儲存於使用者瀏覽器 localStorage，請自行匯出備份；清除瀏覽器資料將遺失紀錄，本站不負保管責任。
+</footer>
+<script>
+"use strict";
+var LS_KEY="family-tree-v1";
+var SAMPLE=[
+{id:"gf",name:"陳阿公",gender:"M",birth:1920,death:1998,spouseId:"gm",fatherId:null,motherId:null},
+{id:"gm",name:"陳阿嬤",gender:"F",birth:1924,death:2010,spouseId:"gf",fatherId:null,motherId:null},
+{id:"dad",name:"陳大明",gender:"M",birth:1948,death:null,spouseId:"mom",fatherId:"gf",motherId:"gm"},
+{id:"mom",name:"林美玉",gender:"F",birth:1952,death:null,spouseId:"dad",fatherId:null,motherId:null},
+{id:"uncle",name:"陳二明",gender:"M",birth:1952,death:null,spouseId:"aunt",fatherId:"gf",motherId:"gm"},
+{id:"aunt",name:"王淑芬",gender:"F",birth:1955,death:null,spouseId:"uncle",fatherId:null,motherId:null},
+{id:"auntie",name:"陳小芬",gender:"F",birth:1958,death:null,spouseId:null,fatherId:"gf",motherId:"gm"},
+{id:"me",name:"陳小明",gender:"M",birth:1978,death:null,spouseId:"wife",fatherId:"dad",motherId:"mom"},
+{id:"wife",name:"張雅婷",gender:"F",birth:1980,death:null,spouseId:"me",fatherId:null,motherId:null},
+{id:"sis",name:"陳小華",gender:"F",birth:1982,death:null,spouseId:null,fatherId:"dad",motherId:"mom"},
+{id:"cousin",name:"陳志豪",gender:"M",birth:1980,death:null,spouseId:null,fatherId:"uncle",motherId:"aunt"},
+{id:"son",name:"陳子軒",gender:"M",birth:2008,death:null,spouseId:null,fatherId:"me",motherId:"wife"},
+{id:"dau",name:"陳子涵",gender:"F",birth:2012,death:null,spouseId:null,fatherId:"me",motherId:"wife"}
+];
+var state={members:[],editingId:null};
+var idCounter=0;
+function clone(o){return JSON.parse(JSON.stringify(o));}
+function byId(id){for(var i=0;i<state.members.length;i++)if(state.members[i].id===id)return state.members[i];return null;}
+function newId(){idCounter++;return "m"+Date.now().toString(36)+idCounter;}
+function numOrNull(v){if(v===""||v===null||v===undefined)return null;var n=Number(v);return isNaN(n)?null:n;}
+
+function validateMember(m,ignoreId){
+  if(!m.name||!String(m.name).trim())return "姓名不可空白";
+  if(m.gender!=="M"&&m.gender!=="F")return "性別須為 M 或 F";
+  if(m.birth!==null&&m.death!==null&&m.death<m.birth)return "逝世年不可早於出生年";
+  var refs=[["spouseId","配偶"],["fatherId","父親"],["motherId","母親"]];
+  for(var i=0;i<refs.length;i++){
+    var v=m[refs[i][0]];
+    if(v){
+      if(v===m.id)return refs[i][1]+"不可為自己";
+      if(v!==ignoreId&&!byId(v))return refs[i][1]+"不存在";
+    }
+  }
+  if(m.fatherId&&m.fatherId===m.motherId)return "父親與母親不可為同一人";
+  /* cycle: parent must not be descendant of m */
+  if(m.id&&(m.fatherId||m.motherId)){
+    var desc=descendants(m.id);
+    if(desc[m.fatherId]||desc[m.motherId])return "父母不可為自己的後代（會形成循環）";
+  }
+  return null;
+}
+function normalize(raw){
+  return {id:raw.id||newId(),name:String(raw.name||"").trim(),gender:raw.gender==="F"?"F":"M",
+    birth:numOrNull(raw.birth),death:numOrNull(raw.death),
+    spouseId:raw.spouseId||null,fatherId:raw.fatherId||null,motherId:raw.motherId||null};
+}
+function linkSpouse(m){
+  if(m.spouseId){var s=byId(m.spouseId);if(s)s.spouseId=m.id;}
+}
+function addMember(raw){
+  var m=normalize(raw);
+  if(byId(m.id))m.id=newId();
+  var err=validateMember(m,null);
+  if(err)return {ok:false,error:err};
+  state.members.push(m);linkSpouse(m);save();render();
+  return {ok:true,member:m};
+}
+function updateMember(id,raw){
+  var old=byId(id);if(!old)return {ok:false,error:"成員不存在"};
+  var m=normalize(Object.assign({},raw,{id:id}));
+  var err=validateMember(m,id);
+  if(err)return {ok:false,error:err};
+  if(old.spouseId&&old.spouseId!==m.spouseId){var os=byId(old.spouseId);if(os&&os.spouseId===id)os.spouseId=null;}
+  Object.assign(old,m);linkSpouse(old);save();render();
+  return {ok:true,member:old};
+}
+function deleteMember(id){
+  if(!byId(id))return false;
+  state.members=state.members.filter(function(m){return m.id!==id;});
+  state.members.forEach(function(m){
+    if(m.spouseId===id)m.spouseId=null;
+    if(m.fatherId===id)m.fatherId=null;
+    if(m.motherId===id)m.motherId=null;
+  });
+  if(state.editingId===id)state.editingId=null;
+  save();render();return true;
+}
+function childrenOf(id){return state.members.filter(function(m){return m.fatherId===id||m.motherId===id;});}
+function ancestors(id){
+  var out={},queue=[[id,0]],seen={};seen[id]=true;
+  while(queue.length){
+    var cur=queue.shift(),m=byId(cur[0]);if(!m)continue;
+    [m.fatherId,m.motherId].forEach(function(pid){
+      if(pid&&!seen[pid]){seen[pid]=true;out[pid]=cur[1]+1;queue.push([pid,cur[1]+1]);}
+    });
+  }
+  return out;
+}
+function descendants(id){
+  var out={},queue=[[id,0]],seen={};seen[id]=true;
+  while(queue.length){
+    var cur=queue.shift();
+    childrenOf(cur[0]).forEach(function(c){
+      if(!seen[c.id]){seen[c.id]=true;out[c.id]=cur[1]+1;queue.push([c.id,cur[1]+1]);}
+    });
+  }
+  return out;
+}
+function generations(){
+  var gen={};
+  state.members.forEach(function(m){gen[m.id]=(m.fatherId||m.motherId)?null:0;});
+  for(var iter=0;iter<50;iter++){
+    var changed=false;
+    state.members.forEach(function(m){
+      var cand=null;
+      [m.fatherId,m.motherId].forEach(function(pid){
+        if(pid&&gen[pid]!==null&&gen[pid]!==undefined)cand=Math.max(cand===null?0:cand,gen[pid]+1);
+      });
+      if(cand===null&&m.spouseId&&gen[m.spouseId]!==null&&gen[m.spouseId]!==undefined)cand=gen[m.spouseId];
+      if(cand!==null&&gen[m.id]!==cand){gen[m.id]=cand;changed=true;}
+    });
+    if(!changed)break;
+  }
+  state.members.forEach(function(m){if(gen[m.id]===null||gen[m.id]===undefined)gen[m.id]=0;});
+  return gen;
+}
+function generationOf(id){var g=generations();return id in g?g[id]:null;}
+function generationLabel(id){var g=generationOf(id);return g===null?"—":"第"+(g+1)+"代";}
+
+function older(x,y){ /* true if x older than y; null unknown */
+  if(x.birth===null||y.birth===null)return null;
+  if(x.birth===y.birth)return null;
+  return x.birth<y.birth;
+}
+function siblingTerm(a,b){var o=older(b,a);
+  if(o===null)return b.gender==="M"?"兄弟":"姊妹";
+  return b.gender==="M"?(o?"哥哥":"弟弟"):(o?"姊姊":"妹妹");}
+function cousinTerm(a,b,prefix){var o=older(b,a);
+  if(o===null)return prefix+(b.gender==="M"?"兄弟":"姊妹");
+  return prefix+(b.gender==="M"?(o?"哥":"弟"):(o?"姊":"妹"));}
+
+function bloodRelation(a,b){
+  /* returns term for b relative to a, or null if no blood link */
+  var ancA=ancestors(a.id),ancB=ancestors(b.id);
+  if(ancA[b.id]!==undefined){
+    var d=ancA[b.id],viaMother=a.motherId&&(b.id===a.motherId||ancestors(a.motherId)[b.id]!==undefined);
+    if(d===1)return b.gender==="M"?"父親":"母親";
+    if(d===2)return (viaMother?"外":"")+(b.gender==="M"?"祖父":"祖母");
+    if(d===3)return (viaMother?"外":"")+(b.gender==="M"?"曾祖父":"曾祖母");
+    if(d===4)return b.gender==="M"?"高祖父":"高祖母";
+    return "第"+d+"代祖先";
+  }
+  if(ancB[a.id]!==undefined){
+    var dd=ancB[a.id];
+    var viaDaughter=childrenOf(a.id).some(function(c){return c.gender==="F"&&(c.id===b.id||descendants(c.id)[b.id]!==undefined);});
+    if(dd===1)return b.gender==="M"?"兒子":"女兒";
+    if(dd===2)return (viaDaughter?"外":"")+(b.gender==="M"?"孫子":"孫女");
+    if(dd===3)return b.gender==="M"?"曾孫":"曾孫女";
+    if(dd===4)return b.gender==="M"?"玄孫":"玄孫女";
+    return "第"+dd+"代後代";
+  }
+  var common=null,best=1e9;
+  Object.keys(ancA).forEach(function(id){
+    if(ancB[id]!==undefined&&ancA[id]+ancB[id]<best){best=ancA[id]+ancB[id];common=id;}
+  });
+  if(!common)return null;
+  var da=ancA[common],db=ancB[common];
+  if(da===1&&db===1)return siblingTerm(a,b);
+  if(da===2&&db===1){
+    /* b is sibling of a's parent */
+    var parent=[byId(a.fatherId),byId(a.motherId)].filter(function(p){
+      return p&&(p.id===common||ancestors(p.id)[common]!==undefined);})[0];
+    if(parent&&parent.gender==="F")return b.gender==="M"?"舅舅":"阿姨";
+    if(b.gender==="F")return "姑姑";
+    var o=parent?older(b,parent):null;
+    return o===true?"伯父":(o===false?"叔父":"叔叔／伯父");
+  }
+  if(da===1&&db===2){
+    var bParent=[byId(b.fatherId),byId(b.motherId)].filter(function(p){
+      return p&&ancestors(p.id)[common]!==undefined;})[0];
+    if(bParent&&bParent.gender==="F")return b.gender==="M"?"外甥":"外甥女";
+    return b.gender==="M"?"姪子":"姪女";
+  }
+  if(da===2&&db===2){
+    var fa=byId(a.fatherId),fb=byId(b.fatherId);
+    var tang=fa&&fb&&(fa.id===fb.id||Object.keys(ancestors(fa.id)).some(function(id){return ancestors(fb.id)[id]!==undefined;}));
+    return cousinTerm(a,b,tang?"堂":"表");
+  }
+  if(da===3&&db===1)return b.gender==="M"?"叔公／伯公":"姑婆";
+  if(da===1&&db===3)return b.gender==="M"?"姪孫":"姪孫女";
+  if(da===3&&db===2||da===2&&db===3)return "表叔／表姪輩親戚";
+  return "親戚（血緣距離 "+best+"）";
+}
+function relationship(aId,bId){
+  var a=byId(aId),b=byId(bId);
+  if(!a||!b)return null;
+  if(a.id===b.id)return "本人";
+  if(a.spouseId===b.id)return b.gender==="M"?"丈夫":"妻子";
+  var blood=bloodRelation(a,b);
+  if(blood)return blood;
+  /* in-law bridges */
+  if(a.spouseId){
+    var sp=byId(a.spouseId);
+    if(sp){
+      var r=bloodRelation(sp,b);
+      if(r==="父親")return a.gender==="F"?"公公":"岳父";
+      if(r==="母親")return a.gender==="F"?"婆婆":"岳母";
+      if(r==="哥哥"||r==="弟弟")return a.gender==="F"?(r==="哥哥"?"大伯":"小叔"):(r==="哥哥"?"大舅子":"小舅子");
+      if(r==="姊姊"||r==="妹妹")return a.gender==="F"?(r==="姊姊"?"大姑":"小姑"):(r==="姊姊"?"大姨子":"小姨子");
+      if(r)return "配偶的"+r;
+    }
+  }
+  if(b.spouseId){
+    var bs=byId(b.spouseId);
+    if(bs){
+      var r2=bloodRelation(a,bs);
+      if(r2==="兒子")return "媳婦";
+      if(r2==="女兒")return "女婿";
+      if(r2==="哥哥")return "嫂嫂";
+      if(r2==="弟弟")return "弟媳";
+      if(r2==="姊姊")return "姊夫";
+      if(r2==="妹妹")return "妹夫";
+      if(r2)return r2+"的配偶";
+    }
+  }
+  return "無直接關係";
+}
+
+/* layout */
+function layout(){
+  var gen=generations(),rows={};
+  state.members.forEach(function(m){(rows[gen[m.id]]=rows[gen[m.id]]||[]).push(m);});
+  var pos={},maxRow=1,maxGen=0;
+  Object.keys(rows).forEach(function(g){
+    var row=rows[g].slice().sort(function(x,y){
+      var px=pos[x.fatherId]||pos[x.motherId],py=pos[y.fatherId]||pos[y.motherId];
+      var kx=px?px.x:0,ky=py?py.x:0;
+      if(kx!==ky)return kx-ky;
+      return (x.birth||9999)-(y.birth||9999);
+    });
+    maxRow=Math.max(maxRow,row.length);maxGen=Math.max(maxGen,Number(g));
+    row.forEach(function(m,i){pos[m.id]={x:80+i*150,y:56+Number(g)*128,gen:Number(g)};});
+  });
+  return {pos:pos,width:Math.max(320,maxRow*150+10),height:(maxGen+1)*128+30,gen:gen};
+}
+function esc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}
+function renderTree(){
+  var L=layout(),pos=L.pos,lines="",nodes="";
+  state.members.forEach(function(m){
+    if(m.spouseId&&pos[m.id]&&pos[m.spouseId]&&m.id<m.spouseId){
+      lines+='<line x1="'+pos[m.id].x+'" y1="'+pos[m.id].y+'" x2="'+pos[m.spouseId].x+'" y2="'+pos[m.spouseId].y+'" stroke="#c9973f" stroke-width="2" stroke-dasharray="5 4"/>';
+    }
+    [m.fatherId,m.motherId].forEach(function(pid){
+      if(pid&&pos[pid]&&pos[m.id]){
+        var midY=(pos[pid].y+pos[m.id].y)/2;
+        lines+='<path d="M'+pos[pid].x+' '+(pos[pid].y+26)+' V'+midY+' H'+pos[m.id].x+' V'+(pos[m.id].y-26)+'" fill="none" stroke="#8a6d3b" stroke-width="1.6"/>';
+      }
+    });
+  });
+  state.members.forEach(function(m){
+    var p=pos[m.id];if(!p)return;
+    var years=(m.birth||"?")+"–"+(m.death||"");
+    nodes+='<g class="node" data-id="'+m.id+'"><rect x="'+(p.x-62)+'" y="'+(p.y-26)+'" width="124" height="52" rx="12" fill="#2c2114" stroke="'+(m.gender==="M"?"#6ea8d8":"#e08bb0")+'" stroke-width="2"/>'+
+      '<text x="'+p.x+'" y="'+(p.y-2)+'">'+esc(m.name)+'</text>'+
+      '<text class="sub2" x="'+p.x+'" y="'+(p.y+16)+'">第'+(p.gen+1)+'代 · '+years+'</text></g>';
+  });
+  document.getElementById("treeWrap").innerHTML=state.members.length?
+    '<svg viewBox="0 0 '+L.width+' '+L.height+'" width="'+L.width+'" height="'+L.height+'" role="img" aria-label="家族樹">'+lines+nodes+'</svg>':
+    '<p style="padding:20px;color:#c4b294">尚無成員，請新增或載入範例家族。</p>';
+  document.getElementById("treeInfo").textContent="共 "+state.members.length+" 人 · "+(state.members.length?(Math.max.apply(null,Object.values(L.gen))+1):0)+" 代";
+  Array.prototype.forEach.call(document.querySelectorAll(".node"),function(g){
+    g.addEventListener("click",function(){startEdit(g.getAttribute("data-id"));});});
+}
+function optionsHTML(selected,excludeId,allowNone){
+  var h=allowNone?'<option value="">（無）</option>':"";
+  state.members.forEach(function(m){
+    if(m.id===excludeId)return;
+    h+='<option value="'+m.id+'"'+(m.id===selected?" selected":"")+'>'+esc(m.name)+'</option>';
+  });
+  return h;
+}
+function render(){
+  renderTree();
+  var gen=generations();
+  document.getElementById("memberRows").innerHTML=state.members.slice()
+    .sort(function(x,y){return gen[x.id]-gen[y.id]||(x.birth||9999)-(y.birth||9999);})
+    .map(function(m){
+      var sp=m.spouseId&&byId(m.spouseId)?esc(byId(m.spouseId).name):"—";
+      var parents=[m.fatherId,m.motherId].filter(Boolean).map(function(id){return byId(id)?esc(byId(id).name):"";}).join("、")||"—";
+      return '<tr><td>'+(m.gender==="M"?"♂":"♀")+" "+esc(m.name)+'</td><td>第'+(gen[m.id]+1)+'代</td><td>'+
+        (m.birth||"?")+"–"+(m.death||"健在")+'</td><td>'+sp+'</td><td>'+parents+'</td>'+
+        '<td><button data-edit="'+m.id+'">編輯</button> <button data-del="'+m.id+'" class="danger">刪除</button></td></tr>';
+    }).join("");
+  Array.prototype.forEach.call(document.querySelectorAll("[data-edit]"),function(b){
+    b.onclick=function(){startEdit(b.getAttribute("data-edit"));};});
+  Array.prototype.forEach.call(document.querySelectorAll("[data-del]"),function(b){
+    b.onclick=function(){
+      var m=byId(b.getAttribute("data-del"));
+      if(m&&window.confirm("確定刪除「"+m.name+"」？"))deleteMember(m.id);
+    };});
+  var ka=document.getElementById("kinA"),kb=document.getElementById("kinB");
+  var va=ka.value,vb=kb.value;
+  ka.innerHTML=optionsHTML(va,null,false);kb.innerHTML=optionsHTML(vb,null,false);
+  if(!byId(ka.value)&&state.members.length)ka.value=state.members[0].id;
+  if(!byId(kb.value)&&state.members.length)kb.value=state.members[Math.min(1,state.members.length-1)].id;
+  fillFormSelects();renderKinship();
+}
+function fillFormSelects(){
+  var ex=state.editingId;
+  [["fSpouse"],["fFather"],["fMother"]].forEach(function(pair){
+    var el=document.getElementById(pair[0]),v=el.value;
+    el.innerHTML=optionsHTML(v,ex,true);el.value=byId(v)&&v!==ex?v:"";
+  });
+}
+function renderKinship(){
+  var a=document.getElementById("kinA").value,b=document.getElementById("kinB").value;
+  var el=document.getElementById("kinResult");
+  if(!byId(a)||!byId(b)){el.textContent="請先新增至少兩位成員";return;}
+  el.innerHTML=esc(byId(b).name)+" 是 "+esc(byId(a).name)+" 的 <b>"+relationship(a,b)+"</b>";
+}
+function startEdit(id){
+  var m=byId(id);if(!m)return false;
+  state.editingId=id;
+  document.getElementById("formTitle").textContent="✏️ 編輯成員："+m.name;
+  document.getElementById("fName").value=m.name;
+  document.getElementById("fGender").value=m.gender;
+  document.getElementById("fBirth").value=m.birth===null?"":m.birth;
+  document.getElementById("fDeath").value=m.death===null?"":m.death;
+  fillFormSelects();
+  document.getElementById("fSpouse").value=m.spouseId||"";
+  document.getElementById("fFather").value=m.fatherId||"";
+  document.getElementById("fMother").value=m.motherId||"";
+  document.getElementById("cancelEdit").style.display="";
+  return true;
+}
+function cancelEdit(){
+  state.editingId=null;
+  document.getElementById("formTitle").textContent="➕ 新增成員";
+  document.getElementById("memberForm").reset();
+  document.getElementById("cancelEdit").style.display="none";
+  fillFormSelects();
+}
+function save(){
+  try{localStorage.setItem(LS_KEY,JSON.stringify(state.members));return true;}
+  catch(e){return false;}
+}
+function load(){
+  try{
+    var raw=localStorage.getItem(LS_KEY);
+    if(raw){var arr=JSON.parse(raw);if(Array.isArray(arr)){state.members=arr.map(normalize);return true;}}
+  }catch(e){}
+  return false;
+}
+function exportJSON(){return JSON.stringify(state.members,null,2);}
+function importJSON(text){
+  var arr;
+  try{arr=JSON.parse(text);}catch(e){return {ok:false,error:"JSON 格式錯誤"};}
+  if(!Array.isArray(arr))return {ok:false,error:"JSON 須為成員陣列"};
+  var ids={},members=[];
+  for(var i=0;i<arr.length;i++){
+    var m=normalize(arr[i]);
+    if(!m.name)return {ok:false,error:"第 "+(i+1)+" 筆缺少姓名"};
+    if(ids[m.id])return {ok:false,error:"id 重複："+m.id};
+    ids[m.id]=true;members.push(m);
+  }
+  members.forEach(function(m){
+    ["spouseId","fatherId","motherId"].forEach(function(k){if(m[k]&&!ids[m[k]])m[k]=null;});
+  });
+  state.members=members;state.editingId=null;save();render();
+  return {ok:true,count:members.length};
+}
+function loadSample(){state.members=clone(SAMPLE);state.editingId=null;save();render();return state.members.length;}
+function clearAll(){state.members=[];state.editingId=null;save();render();}
+
+document.getElementById("memberForm").addEventListener("submit",function(e){
+  e.preventDefault();
+  var data={name:document.getElementById("fName").value,gender:document.getElementById("fGender").value,
+    birth:document.getElementById("fBirth").value,death:document.getElementById("fDeath").value,
+    spouseId:document.getElementById("fSpouse").value||null,
+    fatherId:document.getElementById("fFather").value||null,
+    motherId:document.getElementById("fMother").value||null};
+  var r=state.editingId?updateMember(state.editingId,data):addMember(data);
+  document.getElementById("formMsg").textContent=r.ok?"✅ 已儲存「"+r.member.name+"」":"⚠️ "+r.error;
+  if(r.ok)cancelEdit();
+});
+document.getElementById("cancelEdit").onclick=cancelEdit;
+document.getElementById("kinA").addEventListener("change",renderKinship);
+document.getElementById("kinB").addEventListener("change",renderKinship);
+document.getElementById("btnSample").onclick=function(){
+  loadSample();document.getElementById("dataMsg").textContent="✅ 已載入範例家族（虛構）";};
+document.getElementById("btnClear").onclick=function(){
+  if(window.confirm("確定清空全部成員？")){clearAll();document.getElementById("dataMsg").textContent="已清空";}};
+document.getElementById("btnExport").onclick=function(){
+  document.getElementById("jsonBox").value=exportJSON();
+  document.getElementById("dataMsg").textContent="✅ 已匯出 "+state.members.length+" 位成員";};
+document.getElementById("btnImport").onclick=function(){
+  var r=importJSON(document.getElementById("jsonBox").value);
+  document.getElementById("dataMsg").textContent=r.ok?"✅ 已匯入 "+r.count+" 位成員":"⚠️ "+r.error;};
+
+if(!load()||!state.members.length)state.members=clone(SAMPLE);
+render();
+
+window.__app={SAMPLE:SAMPLE,state:state,byId:byId,addMember:addMember,updateMember:updateMember,
+  deleteMember:deleteMember,validateMember:validateMember,childrenOf:childrenOf,
+  ancestors:ancestors,descendants:descendants,generations:generations,generationOf:generationOf,
+  generationLabel:generationLabel,relationship:relationship,bloodRelation:bloodRelation,
+  layout:layout,exportJSON:exportJSON,importJSON:importJSON,loadSample:loadSample,clearAll:clearAll,
+  save:save,load:load,startEdit:startEdit,LS_KEY:LS_KEY};
+</script>
+</body>
+</html>
